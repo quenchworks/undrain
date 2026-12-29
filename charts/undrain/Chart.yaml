@@ -1,0 +1,13 @@
+apiVersion: v2
+name: undrain
+description: Find what would block a Kubernetes node drain, report why per PodDisruptionBudget, and stop broken pods from holding a node where you opt in.
+type: application
+version: 0.1.0
+appVersion: "dev"
+home: https://github.com/quenchworks/undrain
+sources: [https://github.com/quenchworks/undrain]
+keywords: [drain, eviction, poddisruptionbudget, node, upgrade, operator]
+dependencies:
+  - name: quench-common
+    version: 0.0.16
+    repository: oci://ghcr.io/quenchworks/charts

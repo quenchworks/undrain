@@ -1,0 +1,125 @@
+# One namespace with every reason why a node cannot be drained, and one app that lets it.
+apiVersion: v1
+kind: Namespace
+metadata: { name: undrain-e2e }
+---
+# one replica that its budget never lets go
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: single, namespace: undrain-e2e }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: single } }
+  template:
+    metadata: { labels: { app: single } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: ghcr.io/quenchworks/images/busybox@sha256:5c357f5a8445ac363c19e994059a1bc2b5a3c060ca3a37eda53a95ffd9eb295b
+          command: [sleep, "99999"]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: single, namespace: undrain-e2e }
+spec: { minAvailable: 1, selector: { matchLabels: { app: single } } }
+---
+# no pod gets ready; opted in
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: stuck, namespace: undrain-e2e }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: stuck } }
+  template:
+    metadata: { labels: { app: stuck } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: ghcr.io/quenchworks/images/busybox@sha256:5c357f5a8445ac363c19e994059a1bc2b5a3c060ca3a37eda53a95ffd9eb295b
+          command: [sleep, "99999"]
+          readinessProbe: { exec: { command: ["false"] } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: stuck, namespace: undrain-e2e, annotations: { undrain.quench-works.com/allow-unhealthy: "true" } }
+spec: { maxUnavailable: 1, selector: { matchLabels: { app: stuck } } }
+---
+# the same, not opted in
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: watcher, namespace: undrain-e2e }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: watcher } }
+  template:
+    metadata: { labels: { app: watcher } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: ghcr.io/quenchworks/images/busybox@sha256:5c357f5a8445ac363c19e994059a1bc2b5a3c060ca3a37eda53a95ffd9eb295b
+          command: [sleep, "99999"]
+          readinessProbe: { exec: { command: ["false"] } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: watcher, namespace: undrain-e2e }
+spec: { maxUnavailable: 1, selector: { matchLabels: { app: watcher } } }
+---
+# two budgets cover the same pods
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: twice, namespace: undrain-e2e }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: twice } }
+  template:
+    metadata: { labels: { app: twice, tier: web } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: ghcr.io/quenchworks/images/busybox@sha256:5c357f5a8445ac363c19e994059a1bc2b5a3c060ca3a37eda53a95ffd9eb295b
+          command: [sleep, "99999"]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: twice, namespace: undrain-e2e }
+spec: { maxUnavailable: 1, selector: { matchLabels: { app: twice } } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: web, namespace: undrain-e2e }
+spec: { maxUnavailable: 1, selector: { matchLabels: { tier: web } } }
+---
+# a budget that works
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: fine, namespace: undrain-e2e }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: fine } }
+  template:
+    metadata: { labels: { app: fine } }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: ghcr.io/quenchworks/images/busybox@sha256:5c357f5a8445ac363c19e994059a1bc2b5a3c060ca3a37eda53a95ffd9eb295b
+          command: [sleep, "99999"]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: fine, namespace: undrain-e2e }
+spec: { maxUnavailable: 1, selector: { matchLabels: { app: fine } } }
+---
+# nothing recreates this one
+apiVersion: v1
+kind: Pod
+metadata: { name: bare, namespace: undrain-e2e }
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - { name: app, image: ghcr.io/quenchworks/images/busybox@sha256:5c357f5a8445ac363c19e994059a1bc2b5a3c060ca3a37eda53a95ffd9eb295b, command: [sleep, "99999"] }
